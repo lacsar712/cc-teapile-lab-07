@@ -13,6 +13,15 @@ FRONTEND = Path(os.environ.get("TEAPILE_FRONTEND") or str(Path(__file__).resolve
 PAGE_SLUGS = ['leaves', 'piles', 'turns', 'climates', 'moistures', 'judges', 'drystores', 'blends']
 
 
+def _q(name: str) -> str:
+    """查询串取值。bottle 0.13 按 latin-1 解百分号编码，中文批号须还原为 UTF-8。"""
+    raw = request.query.get(name) or ""
+    try:
+        return raw.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return raw
+
+
 def create_app() -> Bottle:
     ensure_users()
     seed_data()
@@ -50,7 +59,7 @@ def create_app() -> Bottle:
     @app.get("/api/gate/snapshot")
     def api_snapshot():
         require_login()
-        return pile_gate.snapshot(request.query.get("pile_no") or "")
+        return pile_gate.snapshot(_q("pile_no"))
 
     @app.get("/api/gate/triage")
     def api_triage():
@@ -290,6 +299,18 @@ def create_app() -> Bottle:
         require_login()
         from services import store_svc as svc
         return svc.summarize()
+
+    @app.get("/api/drystores/dried")
+    def api_dried_drystores():
+        require_login()
+        from services import store_svc as svc
+        return {"items": svc.dried_set()}
+
+    @app.get("/api/drystores/blend_lamp")
+    def api_blend_lamp_drystores():
+        require_login()
+        from services import store_svc as svc
+        return svc.blend_lamp(_q("pile_no"))
 
     @app.post("/api/drystores")
     def api_create_drystores():

@@ -10,6 +10,43 @@ def _row(conn, sql: str, args: tuple = ()) -> Any:
     return conn.execute(sql, args).fetchone()
 
 
+def seal_side_evidence(pile_no: str, conn: Any = None) -> dict[str, Any]:
+    """立样旁证（同源）：仓态 + 同批活跃立样数。
+
+    写口闸口（blend_svc）与页面对账（拼配席角标/干仓灯）共用同一份旁证，
+    拒因只此一处：「未干仓禁立拼配样」「同批立样只许一条」。
+    可传入事务内连接，保证检查与写入同轨。
+    """
+    own = conn is None
+    if own:
+        conn = connect()
+    try:
+        store = conn.execute(
+            "SELECT status FROM dry_store WHERE pile_no=? ORDER BY id DESC LIMIT 1",
+            (pile_no,),
+        ).fetchone()
+        store_status = str(store["status"]) if store and store["status"] else None
+        active = conn.execute(
+            "SELECT COUNT(*) c FROM blend_seal WHERE pile_no=? AND status!='作废'",
+            (pile_no,),
+        ).fetchone()["c"]
+    finally:
+        if own:
+            conn.close()
+    reasons: list[str] = []
+    if store_status != "已干仓":
+        reasons.append("未干仓禁立拼配样")
+    if int(active or 0) > 0:
+        reasons.append("同批立样只许一条")
+    return {
+        "pile_no": pile_no,
+        "store_status": store_status,
+        "active_blend_count": int(active or 0),
+        "can_seal": not reasons,
+        "reason": "；".join(reasons) if reasons else "可立拼配样",
+    }
+
+
 def snapshot(pile_no: str) -> dict[str, Any]:
     with connect() as conn:
         pile = _row(conn, "SELECT * FROM pile_batch WHERE pile_no=? ORDER BY id DESC LIMIT 1", (pile_no,))
@@ -42,6 +79,7 @@ def snapshot(pile_no: str) -> dict[str, Any]:
         "turn_count": int(turn_count or 0),
     }
     snap["readiness"] = readiness_from_snapshot(snap)
+    snap["seal_evidence"] = seal_side_evidence(pile_no)
     return snap
 
 

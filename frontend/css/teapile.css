@@ -21,6 +21,10 @@ button { cursor: pointer; background: var(--tea); color: #fff; border: none; }
 .flash { padding: 10px 12px; border-radius: 8px; margin: 8px 0; background: #e8f2ea; }
 .flash.err { background: #f8e4e0; color: var(--danger); }
 .flash.hidden { display: none; }
+.corner-badge { display: inline-block; padding: 6px 12px; border-radius: 999px; margin: 4px 0 10px;
+  background: #e7dfd2; color: var(--muted); font-size: .88rem; border: 1px solid var(--line); }
+.corner-badge.ok { background: #d7e8db; color: var(--tea); }
+.corner-badge.err { background: #f3d7cf; color: var(--danger); border-color: var(--danger); }
 .mono { white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
 table { width: 100%; border-collapse: collapse; }
 th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; font-size: .9rem; }

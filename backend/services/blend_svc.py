@@ -2,6 +2,7 @@
 """渥堆发酵仓 · 拼配封存（茶叶主链，非窑火/冷链/色牢度同骨）。"""
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from db import audit, connect, now_iso
@@ -41,13 +42,27 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     cols = ['blend_no', 'pile_no', 'judge_no', 'status', 'note', 'actor', 'created_at', 'updated_at']
     values = [data.get(c) for c in cols]
     ph = ", ".join("?" for _ in cols)
-    with connect() as conn:
+    from services import pile_gate
+    # 立样闸口：已干仓凭证捺进茶仓物化包（dry_store 现行档），检查与写入同事务，
+    # 未干仓/同批已有立样一律拒回，拒因与 pile_gate 旁证同源。
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        ev = pile_gate.seal_side_evidence(str(data.get("pile_no") or ""), conn=conn)
+        if not ev["can_seal"]:
+            conn.rollback()
+            raise ValueError(ev["reason"])
         cur = conn.execute(
             "INSERT INTO blend_seal (" + ", ".join(cols) + ") VALUES (" + ph + ")",
             values,
         )
         conn.commit()
         item_id = int(cur.lastrowid)
+    except sqlite3.OperationalError as e:
+        conn.rollback()
+        raise ValueError(f"立样闸口繁忙，请稍后重试（{e}）")
+    finally:
+        conn.close()
     audit("blend_seal", item_id, "create", "拼配封存写入", actor)
     item = get_item(item_id)
     if not item:

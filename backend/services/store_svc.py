@@ -93,6 +93,39 @@ def summarize() -> dict[str, Any]:
     return {"title": "出堆干仓", "total": len(rows), "by_status": by}
 
 
+def blend_lamp(pile_no: str) -> dict[str, Any]:
+    """拼配对账灯：以本工序现行档（dry_store 最新一条）为唯一仓态凭证。
+
+    仓态未「已干仓」一律红灯，拒因与 pile_gate 旁证同源「未干仓禁立拼配样」；
+    不得把待干仓涂成可立样绿。
+    """
+    with connect() as conn:
+        store = conn.execute(
+            "SELECT * FROM dry_store WHERE pile_no=? ORDER BY id DESC LIMIT 1",
+            (pile_no,),
+        ).fetchone()
+    store_status = str(store["status"]) if store and store["status"] else None
+    can = store_status == "已干仓"
+    return {
+        "pile_no": pile_no,
+        "store_no": str(store["store_no"]) if store else None,
+        "store_status": store_status,
+        "can_blend": can,
+        "lamp": "绿" if can else "红",
+        "reason": "已干仓可立拼配样" if can else "未干仓禁立拼配样",
+    }
+
+
+def dried_set() -> list[str]:
+    """已干仓集合：立样页只读此集合，待干仓在外。"""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT pile_no, status FROM dry_store "
+            "WHERE id IN (SELECT MAX(id) FROM dry_store GROUP BY pile_no)"
+        ).fetchall()
+    return sorted(str(r["pile_no"]) for r in rows if str(r["status"] or "") == "已干仓")
+
+
 def page_bundle() -> dict[str, Any]:
     return {
         "service": "store_svc.py",

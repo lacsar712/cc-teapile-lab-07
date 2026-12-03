@@ -68,7 +68,9 @@ def now_iso() -> str:
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    # 9p/drvfs 挂载上 fsync 可能秒级抖动，忙等超时放宽到 30s，
+    # 让并发写口排队等锁而不是直接报 database is locked。
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     return conn
 
